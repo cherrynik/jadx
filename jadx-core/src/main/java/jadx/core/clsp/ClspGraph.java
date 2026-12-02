@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -33,7 +34,7 @@ public class ClspGraph {
 	private Map<String, Set<String>> superTypesCache;
 	private Map<String, List<String>> implementsCache;
 
-	private final Set<String> missingClasses = new HashSet<>();
+	private final Set<String> missingClasses = ConcurrentHashMap.newKeySet();
 
 	public ClspGraph(RootNode rootNode) {
 		this.root = rootNode;

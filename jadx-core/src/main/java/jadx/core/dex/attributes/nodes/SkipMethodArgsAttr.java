@@ -23,12 +23,7 @@ public class SkipMethodArgsAttr extends PinnedAttribute {
 	}
 
 	public static void skipArg(MethodNode mth, int argNum) {
-		SkipMethodArgsAttr attr = mth.get(AType.SKIP_MTH_ARGS);
-		if (attr == null) {
-			attr = new SkipMethodArgsAttr(mth);
-			mth.addAttr(attr);
-		}
-		attr.skip(argNum);
+		mth.getOrAddAttr(AType.SKIP_MTH_ARGS, () -> new SkipMethodArgsAttr(mth)).skip(argNum);
 	}
 
 	public static boolean isSkip(@Nullable MethodNode mth, int argNum) {
@@ -51,15 +46,15 @@ public class SkipMethodArgsAttr extends PinnedAttribute {
 		this.skipArgs = new BitSet(mth.getMethodInfo().getArgsCount());
 	}
 
-	public void skip(int argNum) {
+	public synchronized void skip(int argNum) {
 		skipArgs.set(argNum);
 	}
 
-	public boolean isSkip(int argNum) {
+	public synchronized boolean isSkip(int argNum) {
 		return skipArgs.get(argNum);
 	}
 
-	public int getSkipCount() {
+	public synchronized int getSkipCount() {
 		return skipArgs.cardinality();
 	}
 
@@ -69,7 +64,7 @@ public class SkipMethodArgsAttr extends PinnedAttribute {
 	}
 
 	@Override
-	public String toString() {
+	public synchronized String toString() {
 		return "SKIP_MTH_ARGS: " + skipArgs;
 	}
 }

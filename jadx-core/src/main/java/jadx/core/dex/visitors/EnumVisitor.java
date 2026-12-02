@@ -18,6 +18,7 @@ import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
 import jadx.core.dex.attributes.nodes.EnumClassAttr;
 import jadx.core.dex.attributes.nodes.EnumClassAttr.EnumField;
+import jadx.core.dex.attributes.nodes.EnumConstantsAttr;
 import jadx.core.dex.attributes.nodes.RenameReasonAttr;
 import jadx.core.dex.attributes.nodes.SkipMethodArgsAttr;
 import jadx.core.dex.info.AccessInfo;
@@ -105,6 +106,8 @@ public class EnumVisitor extends AbstractVisitor {
 				converted = false;
 			}
 			if (!converted) {
+				// pinned attribute survives unload, drop constants from an earlier conversion
+				cls.remove(AType.ENUM_CONSTANTS);
 				AccessInfo accessFlags = cls.getAccessFlags();
 				if (accessFlags.isEnum()) {
 					cls.setAccessFlags(accessFlags.remove(AccessFlags.ENUM));
@@ -192,6 +195,7 @@ public class EnumVisitor extends AbstractVisitor {
 		}
 		removeEnumMethods(cls, data.valuesField);
 		fixAccessFlags(cls);
+		cls.addAttr(new EnumConstantsAttr(ListUtils.map(enumFields, EnumField::getField)));
 		cls.add(AFlag.CONVERTED_ENUM);
 		return true;
 	}

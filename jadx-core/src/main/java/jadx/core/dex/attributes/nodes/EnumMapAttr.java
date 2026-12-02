@@ -5,11 +5,11 @@ import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 
-import jadx.api.plugins.input.data.attributes.IJadxAttribute;
+import jadx.api.plugins.input.data.attributes.PinnedAttribute;
 import jadx.core.dex.attributes.AType;
 import jadx.core.dex.nodes.FieldNode;
 
-public class EnumMapAttr implements IJadxAttribute {
+public class EnumMapAttr extends PinnedAttribute {
 
 	public static class KeyValueMap {
 		private final Map<Object, Object> map = new HashMap<>();

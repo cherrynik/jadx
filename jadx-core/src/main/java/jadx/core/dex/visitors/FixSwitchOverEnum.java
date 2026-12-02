@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
-import jadx.core.dex.attributes.nodes.EnumClassAttr;
+import jadx.core.dex.attributes.nodes.EnumConstantsAttr;
 import jadx.core.dex.attributes.nodes.EnumMapAttr;
 import jadx.core.dex.attributes.nodes.RegionRefAttr;
 import jadx.core.dex.info.AccessInfo;
@@ -115,18 +115,18 @@ public class FixSwitchOverEnum extends AbstractVisitor {
 		if (enumCls == null) {
 			return false;
 		}
-		EnumClassAttr enumClassAttr = enumCls.get(AType.ENUM_CLASS);
-		if (enumClassAttr == null) {
+		EnumConstantsAttr enumConstantsAttr = enumCls.get(AType.ENUM_CONSTANTS);
+		if (enumConstantsAttr == null) {
 			return false;
 		}
-		FieldNode[] casesReplaceArr = mapToCases(swInsn, enumClassAttr.getFields());
+		FieldNode[] casesReplaceArr = mapToCases(swInsn, enumConstantsAttr.getFields());
 		if (casesReplaceArr == null) {
 			return false;
 		}
 		return executeReplace(swInsn, arg, invVar, i -> casesReplaceArr[i]);
 	}
 
-	private static @Nullable FieldNode[] mapToCases(SwitchInsn swInsn, List<EnumClassAttr.EnumField> fields) {
+	private static @Nullable FieldNode[] mapToCases(SwitchInsn swInsn, List<FieldNode> fields) {
 		int caseCount = swInsn.getKeys().length;
 		if (fields.size() < caseCount) {
 			return null;
@@ -137,7 +137,7 @@ public class FixSwitchOverEnum extends AbstractVisitor {
 			if (key instanceof Integer) {
 				int ordinal = (Integer) key;
 				try {
-					casesMap[ordinal] = fields.get(ordinal).getField();
+					casesMap[ordinal] = fields.get(ordinal);
 				} catch (Exception e) {
 					return null;
 				}

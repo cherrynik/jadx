@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -42,9 +43,12 @@ public class AttributeStorage {
 
 	private static final AtomicLongFieldUpdater<AttributeStorage> FLAGS_UPDATER =
 			AtomicLongFieldUpdater.newUpdater(AttributeStorage.class, "flags");
+	private static final AtomicLongFieldUpdater<AttributeStorage> PINNED_FLAGS_UPDATER =
+			AtomicLongFieldUpdater.newUpdater(AttributeStorage.class, "pinnedFlags");
 
 	// bit per flag ordinal, flags can be set from other threads
 	private volatile long flags;
+	private volatile long pinnedFlags;
 	// copy on write: readers access attributes without lock
 	private volatile Map<IJadxAttrType<?>, IJadxAttribute> attributes;
 
@@ -118,11 +122,31 @@ public class AttributeStorage {
 	}
 
 	public void remove(AFlag flag) {
-		FLAGS_UPDATER.accumulateAndGet(this, ~flagBit(flag), (bits, mask) -> bits & mask);
+		long flagBit = flagBit(flag);
+		FLAGS_UPDATER.accumulateAndGet(this, ~flagBit, (bits, mask) -> bits & mask);
+		if ((pinnedFlags & flagBit) != 0) {
+			// removed flag should not be restored on unload
+			PINNED_FLAGS_UPDATER.accumulateAndGet(this, ~flagBit, (bits, mask) -> bits & mask);
+		}
+	}
+
+	public void pinCurrentFlags(Set<AFlag> excludedFlags) {
+		long excludedBits = 0;
+		for (AFlag flag : excludedFlags) {
+			excludedBits |= flagBit(flag);
+		}
+		pinnedFlags = flags & ~excludedBits;
+		// a remove(AFlag) between reading flags and writing pinnedFlags misses the pinned bit, drop it here
+		PINNED_FLAGS_UPDATER.accumulateAndGet(this, flags, (pinned, current) -> pinned & current);
+	}
+
+	public void restorePinnedFlags() {
+		flags = pinnedFlags;
 	}
 
 	public void clearFlags() {
 		flags = 0;
+		pinnedFlags = 0;
 	}
 
 	private static long flagBit(AFlag flag) {

@@ -215,9 +215,12 @@ public class ClassModifier extends AbstractVisitor {
 		if (insn.getType() == InsnType.CONSTRUCTOR) {
 			ConstructorInsn constr = (ConstructorInsn) insn;
 			if (constr.isThis() && !args.isEmpty()) {
-				// remove first arg for non-static class (references to outer class)
+				MethodInfo callMth = constr.getCallMth();
+				MethodNode callMthNode = cls.root().resolveMethod(callMth);
+				// remove outer instance arg only if the delegate constructor also skips it, otherwise it is lost
 				RegisterArg firstArg = args.get(0);
-				if (firstArg.getType().equals(cls.getParentClass().getClassInfo().getType())) {
+				if (firstArg.getType().equals(cls.getParentClass().getClassInfo().getType())
+						&& SkipMethodArgsAttr.isSkip(callMthNode, 0)) {
 					SkipMethodArgsAttr.skipArg(mth, 0);
 				}
 				// remove unused args
@@ -229,8 +232,6 @@ public class ClassModifier extends AbstractVisitor {
 						SkipMethodArgsAttr.skipArg(mth, i);
 					}
 				}
-				MethodInfo callMth = constr.getCallMth();
-				MethodNode callMthNode = cls.root().resolveMethod(callMth);
 				if (callMthNode != null) {
 					mth.addAttr(new MethodReplaceAttr(callMthNode));
 					mth.add(AFlag.DONT_GENERATE);

@@ -3,7 +3,9 @@ package jadx.core.dex.visitors;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -585,18 +587,20 @@ public class EnumVisitor extends AbstractVisitor {
 
 	@Nullable
 	private InsnNode searchFieldPutInsn(EnumData data, FieldNode enumFieldNode) {
-		for (BlockNode block : data.staticBlocks) {
-			for (InsnNode sputInsn : block.getInstructions()) {
-				if (sputInsn != null && sputInsn.getType() == InsnType.SPUT) {
-					FieldInfo f = (FieldInfo) ((IndexInsnNode) sputInsn).getIndex();
-					FieldNode fieldNode = data.cls.searchField(f);
-					if (Objects.equals(fieldNode, enumFieldNode)) {
-						return sputInsn;
+		if (data.firstFieldPuts == null) {
+			// first put wins as before, static blocks are not changed while enum fields are collected
+			Map<FieldInfo, InsnNode> firstFieldPuts = new HashMap<>();
+			for (BlockNode block : data.staticBlocks) {
+				for (InsnNode sputInsn : block.getInstructions()) {
+					if (sputInsn != null && sputInsn.getType() == InsnType.SPUT) {
+						FieldInfo f = (FieldInfo) ((IndexInsnNode) sputInsn).getIndex();
+						firstFieldPuts.putIfAbsent(f, sputInsn);
 					}
 				}
 			}
+			data.firstFieldPuts = firstFieldPuts;
 		}
-		return null;
+		return data.firstFieldPuts.get(enumFieldNode.getFieldInfo());
 	}
 
 	private void removeEnumMethods(ClassNode cls, FieldNode valuesField) {
@@ -793,6 +797,7 @@ public class EnumVisitor extends AbstractVisitor {
 		final List<InsnNode> toRemove = new ArrayList<>();
 		FieldNode valuesField;
 		InsnNode valuesInitInsn;
+		Map<FieldInfo, InsnNode> firstFieldPuts;
 
 		public EnumData(ClassNode cls, MethodNode classInitMth, List<BlockNode> staticBlocks) {
 			this.cls = cls;

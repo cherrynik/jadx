@@ -1,6 +1,7 @@
 package jadx.core.dex.attributes;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Supplier;
 
@@ -152,7 +153,21 @@ public abstract class AttrNode implements IAttributeNode {
 			return;
 		}
 		storage.unloadAttributes();
-		storage.clearFlags();
+		storage.restorePinnedFlags();
+	}
+
+	public void pinCurrentFlags(Set<AFlag> excludedFlags) {
+		AttributeStorage store = storage;
+		if (store != EMPTY_ATTR_STORAGE) {
+			store.pinCurrentFlags(excludedFlags);
+		}
+	}
+
+	public void clearFlags() {
+		AttributeStorage store = storage;
+		if (store != EMPTY_ATTR_STORAGE) {
+			store.clearFlags();
+		}
 	}
 
 	@Override

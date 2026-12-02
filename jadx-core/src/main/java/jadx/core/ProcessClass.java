@@ -59,6 +59,7 @@ public class ProcessClass {
 				}
 				if (cls.contains(AFlag.CLASS_UNLOADED)) {
 					cls.root().runPreDecompileStageForClass(cls);
+					cls.pinPreparedFlags();
 					cls.remove(AFlag.CLASS_UNLOADED);
 				}
 				if (cls.getState() == GENERATED_AND_UNLOADED) {

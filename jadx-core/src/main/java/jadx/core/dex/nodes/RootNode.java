@@ -388,6 +388,11 @@ public class RootNode extends AttrNode {
 				LOG.debug("Prepare pass: '{}' - {}ms", pass, System.currentTimeMillis() - start);
 			}
 		}
+		for (ClassNode cls : classes) {
+			if (!cls.isInner()) {
+				cls.pinPreparedFlags();
+			}
+		}
 	}
 
 	public void runPreDecompileStageForClass(ClassNode cls) {
@@ -409,6 +414,8 @@ public class RootNode extends AttrNode {
 		for (ClassNode cls : classes) {
 			cls.unload();
 			cls.clearAttributes();
+			// pre-decompile stage runs again, drop member flags left by the previous run
+			cls.clearMembersFlags();
 			cls.unloadFromCache();
 		}
 		runPreDecompileStage();

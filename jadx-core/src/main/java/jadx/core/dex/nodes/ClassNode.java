@@ -2,6 +2,7 @@ package jadx.core.dex.nodes;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,6 +58,10 @@ import static jadx.core.dex.nodes.ProcessState.NOT_LOADED;
 public class ClassNode extends NotificationAttrNode
 		implements ILoadable, ICodeNode, IPackageUpdate, Comparable<ClassNode> {
 	private static final Logger LOG = LoggerFactory.getLogger(ClassNode.class);
+
+	// one-shot reload requests, restoring them on unload would trigger another reload
+	private static final Set<AFlag> RELOAD_REQUEST_FLAGS = EnumSet.of(
+			AFlag.CLASS_DEEP_RELOAD, AFlag.CLASS_UNLOADED, AFlag.RELOAD_AT_CODEGEN_STAGE, AFlag.RESTART_CODEGEN);
 
 	private final RootNode root;
 	private final IClassData clsData;
@@ -464,6 +469,19 @@ public class ClassNode extends NotificationAttrNode
 			innerCls.load();
 		}
 		setState(LOADED);
+	}
+
+	// pre-decompile passes do not run again on reload, so their flags are pinned to survive unload
+	public void pinPreparedFlags() {
+		pinCurrentFlags(RELOAD_REQUEST_FLAGS);
+		methods.forEach(mth -> mth.pinCurrentFlags(RELOAD_REQUEST_FLAGS));
+		fields.forEach(fld -> fld.pinCurrentFlags(RELOAD_REQUEST_FLAGS));
+		innerClasses.forEach(ClassNode::pinPreparedFlags);
+	}
+
+	public void clearMembersFlags() {
+		methods.forEach(MethodNode::clearFlags);
+		fields.forEach(FieldNode::clearFlags);
 	}
 
 	@Override

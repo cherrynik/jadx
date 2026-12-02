@@ -11,8 +11,8 @@ import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
 import jadx.core.dex.attributes.nodes.EnumClassAttr;
 import jadx.core.dex.attributes.nodes.EnumMapAttr;
+import jadx.core.dex.attributes.nodes.HiddenSwitchMapsAttr;
 import jadx.core.dex.attributes.nodes.RegionRefAttr;
-import jadx.core.dex.info.AccessInfo;
 import jadx.core.dex.info.FieldInfo;
 import jadx.core.dex.info.MethodInfo;
 import jadx.core.dex.instructions.IndexInsnNode;
@@ -169,8 +169,7 @@ public class FixSwitchOverEnum extends AbstractVisitor {
 			}
 		}
 		if (executeReplace(insn, arg, invArg, i -> valueMap.get(insn.getKey(i)))) {
-			enumMapField.add(AFlag.DONT_GENERATE);
-			checkAndHideClass(enumMapField.getParentClass());
+			HiddenSwitchMapsAttr.hideMapField(enumMapField);
 			return true;
 		}
 		return false;
@@ -261,20 +260,6 @@ public class FixSwitchOverEnum extends AbstractVisitor {
 			return null;
 		}
 		return new EnumMapInfo(inv.getArg(0), enumMapField);
-	}
-
-	/**
-	 * If all static final synthetic fields have DONT_GENERATE => hide whole class
-	 */
-	private static void checkAndHideClass(ClassNode cls) {
-		for (FieldNode field : cls.getFields()) {
-			AccessInfo af = field.getAccessFlags();
-			if (af.isSynthetic() && af.isStatic() && af.isFinal()
-					&& !field.contains(AFlag.DONT_GENERATE)) {
-				return;
-			}
-		}
-		cls.add(AFlag.DONT_GENERATE);
 	}
 
 	private static class EnumMapInfo {

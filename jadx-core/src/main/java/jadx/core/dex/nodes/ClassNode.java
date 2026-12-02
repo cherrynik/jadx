@@ -37,6 +37,7 @@ import jadx.api.usage.IUsageInfoData;
 import jadx.core.Consts;
 import jadx.core.dex.attributes.AFlag;
 import jadx.core.dex.attributes.AType;
+import jadx.core.dex.attributes.nodes.HiddenSwitchMapsAttr;
 import jadx.core.dex.attributes.nodes.InlinedAttr;
 import jadx.core.dex.attributes.nodes.NotificationAttrNode;
 import jadx.core.dex.info.AccessInfo;
@@ -476,6 +477,8 @@ public class ClassNode extends NotificationAttrNode
 			innerClasses.forEach(ClassNode::unload);
 			fields.forEach(FieldNode::unload);
 			unloadAttributes();
+			// DONT_GENERATE from switch users is not pinned, re-apply it from HiddenSwitchMapsAttr
+			HiddenSwitchMapsAttr.hideAgainAfterUnload(this);
 			setState(NOT_LOADED);
 			this.loadStage = LoadStage.NONE;
 			this.smali = null;

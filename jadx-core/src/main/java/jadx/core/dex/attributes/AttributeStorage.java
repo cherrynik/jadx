@@ -2,19 +2,18 @@ package jadx.core.dex.attributes;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import jadx.api.plugins.input.data.annotations.IAnnotation;
 import jadx.api.plugins.input.data.attributes.IJadxAttrType;
 import jadx.api.plugins.input.data.attributes.IJadxAttribute;
 import jadx.api.plugins.input.data.attributes.JadxAttrType;
 import jadx.api.plugins.input.data.attributes.types.AnnotationsAttr;
-import jadx.core.utils.ListUtils;
 import jadx.core.utils.Utils;
 import jadx.core.utils.exceptions.JadxRuntimeException;
 
@@ -35,22 +34,26 @@ public class AttributeStorage {
 	static {
 		int flagsCount = AFlag.values().length;
 		if (flagsCount >= 64) {
-			throw new JadxRuntimeException("Try to reduce flags count to 64 for use one long in EnumSet, now " + flagsCount);
+			throw new JadxRuntimeException("Try to reduce flags count to 64 for use one long as bit mask, now " + flagsCount);
 		}
 	}
 
 	private static final Map<IJadxAttrType<?>, IJadxAttribute> EMPTY_ATTRIBUTES = Collections.emptyMap();
 
-	private final Set<AFlag> flags;
-	private Map<IJadxAttrType<?>, IJadxAttribute> attributes;
+	private static final AtomicLongFieldUpdater<AttributeStorage> FLAGS_UPDATER =
+			AtomicLongFieldUpdater.newUpdater(AttributeStorage.class, "flags");
+
+	// bit per flag ordinal, flags can be set from other threads
+	private volatile long flags;
+	// copy on write: readers access attributes without lock
+	private volatile Map<IJadxAttrType<?>, IJadxAttribute> attributes;
 
 	public AttributeStorage() {
-		flags = EnumSet.noneOf(AFlag.class);
 		attributes = EMPTY_ATTRIBUTES;
 	}
 
 	public void add(AFlag flag) {
-		flags.add(flag);
+		FLAGS_UPDATER.accumulateAndGet(this, flagBit(flag), (bits, bit) -> bits | bit);
 	}
 
 	public void add(IJadxAttribute attr) {
@@ -62,32 +65,34 @@ public class AttributeStorage {
 	}
 
 	public <T> void add(IJadxAttrType<AttrList<T>> type, T obj) {
-		AttrList<T> list = get(type);
-		if (list != null) {
-			list.getList().add(obj);
-		} else {
-			add(new AttrList<>(type, ListUtils.mutableListOf(obj)));
-		}
+		addAttrList(type, Collections.singletonList(obj));
 	}
 
-	public <T> void addAttrList(IJadxAttrType<AttrList<T>> type, List<T> attrList) {
+	public synchronized <T> void addAttrList(IJadxAttrType<AttrList<T>> type, List<T> attrList) {
 		AttrList<T> list = get(type);
-		if (list != null) {
-			list.getList().addAll(attrList);
-		} else {
-			add(new AttrList<>(type, attrList));
+		List<T> newList = list != null ? new ArrayList<>(list.getList()) : new ArrayList<>(attrList.size());
+		newList.addAll(attrList);
+		add(new AttrList<>(type, newList));
+	}
+
+	public synchronized <T extends IJadxAttribute> T getOrAdd(IJadxAttrType<T> type, Supplier<T> attrFactory) {
+		T attr = get(type);
+		if (attr == null) {
+			attr = attrFactory.get();
+			add(attr);
 		}
+		return attr;
 	}
 
 	public void addAll(AttributeStorage otherList) {
-		flags.addAll(otherList.flags);
+		FLAGS_UPDATER.accumulateAndGet(this, otherList.flags, (bits, otherBits) -> bits | otherBits);
 		if (!otherList.attributes.isEmpty()) {
 			writeAttributes(m -> m.putAll(otherList.attributes));
 		}
 	}
 
 	public boolean contains(AFlag flag) {
-		return flags.contains(flag);
+		return (flags & flagBit(flag)) != 0;
 	}
 
 	public <T extends IJadxAttribute> boolean contains(IJadxAttrType<T> type) {
@@ -113,21 +118,25 @@ public class AttributeStorage {
 	}
 
 	public void remove(AFlag flag) {
-		flags.remove(flag);
+		FLAGS_UPDATER.accumulateAndGet(this, ~flagBit(flag), (bits, mask) -> bits & mask);
 	}
 
 	public void clearFlags() {
-		flags.clear();
+		flags = 0;
+	}
+
+	private static long flagBit(AFlag flag) {
+		return 1L << flag.ordinal();
 	}
 
 	public <T extends IJadxAttribute> void remove(IJadxAttrType<T> type) {
-		if (!attributes.isEmpty()) {
+		if (attributes.containsKey(type)) {
 			writeAttributes(map -> map.remove(type));
 		}
 	}
 
 	public void remove(IJadxAttribute attr) {
-		if (!attributes.isEmpty()) {
+		if (attributes.get(attr.getAttrType()) == attr) {
 			writeAttributes(map -> {
 				IJadxAttrType<? extends IJadxAttribute> type = attr.getAttrType();
 				IJadxAttribute a = map.get(type);
@@ -140,13 +149,9 @@ public class AttributeStorage {
 
 	private void writeAttributes(Consumer<Map<IJadxAttrType<?>, IJadxAttribute>> mapConsumer) {
 		synchronized (this) {
-			if (attributes == EMPTY_ATTRIBUTES) {
-				attributes = new IdentityHashMap<>(2); // only 1 or 2 attributes added in most cases
-			}
-			mapConsumer.accept(attributes);
-			if (attributes.isEmpty()) {
-				attributes = EMPTY_ATTRIBUTES;
-			}
+			Map<IJadxAttrType<?>, IJadxAttribute> newAttributes = new IdentityHashMap<>(attributes);
+			mapConsumer.accept(newAttributes);
+			attributes = newAttributes.isEmpty() ? EMPTY_ATTRIBUTES : newAttributes;
 		}
 	}
 
@@ -158,13 +163,16 @@ public class AttributeStorage {
 	}
 
 	public List<String> getAttributeStrings() {
-		int size = flags.size() + attributes.size();
+		long currentFlags = flags;
+		int size = Long.bitCount(currentFlags) + attributes.size();
 		if (size == 0) {
 			return Collections.emptyList();
 		}
 		List<String> list = new ArrayList<>(size);
-		for (AFlag a : flags) {
-			list.add(a.toString());
+		for (AFlag a : AFlag.values()) {
+			if ((currentFlags & flagBit(a)) != 0) {
+				list.add(a.toString());
+			}
 		}
 		for (IJadxAttribute a : attributes.values()) {
 			list.add(a.toAttrString());
@@ -173,7 +181,7 @@ public class AttributeStorage {
 	}
 
 	public boolean isEmpty() {
-		return flags.isEmpty() && attributes.isEmpty();
+		return flags == 0 && attributes.isEmpty();
 	}
 
 	@Override

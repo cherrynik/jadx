@@ -1,6 +1,8 @@
 package jadx.core.dex.attributes;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import java.util.function.Supplier;
 
 import jadx.api.CommentsLevel;
 import jadx.api.plugins.input.data.annotations.IAnnotation;
@@ -14,7 +16,11 @@ public abstract class AttrNode implements IAttributeNode {
 
 	private static final AttributeStorage EMPTY_ATTR_STORAGE = EmptyAttrStorage.INSTANCE;
 
-	private AttributeStorage storage = EMPTY_ATTR_STORAGE;
+	private static final AtomicReferenceFieldUpdater<AttrNode, AttributeStorage> STORAGE_UPDATER =
+			AtomicReferenceFieldUpdater.newUpdater(AttrNode.class, AttributeStorage.class, "storage");
+
+	// not reset to empty storage after removes: concurrent updates to the old storage would be lost
+	private volatile AttributeStorage storage = EMPTY_ATTR_STORAGE;
 
 	@Override
 	public void add(AFlag flag) {
@@ -53,6 +59,14 @@ public abstract class AttrNode implements IAttributeNode {
 		initStorage().addAttrList(type, list);
 	}
 
+	public <T extends IJadxAttribute> T getOrAddAttr(IJadxAttrType<T> type, Supplier<T> attrFactory) {
+		T attr = get(type);
+		if (attr != null) {
+			return attr;
+		}
+		return initStorage().getOrAdd(type, attrFactory);
+	}
+
 	@Override
 	public void copyAttributesFrom(AttrNode attrNode) {
 		AttributeStorage copyFrom = attrNode.storage;
@@ -80,17 +94,12 @@ public abstract class AttrNode implements IAttributeNode {
 
 	private AttributeStorage initStorage() {
 		AttributeStorage store = storage;
-		if (store == EMPTY_ATTR_STORAGE) {
-			store = new AttributeStorage();
-			storage = store;
+		// clearAttributes can reset the storage to empty after the CAS, retry
+		while (store == EMPTY_ATTR_STORAGE) {
+			STORAGE_UPDATER.compareAndSet(this, EMPTY_ATTR_STORAGE, new AttributeStorage());
+			store = storage;
 		}
 		return store;
-	}
-
-	private void unloadIfEmpty() {
-		if (storage.isEmpty() && storage != EMPTY_ATTR_STORAGE) {
-			storage = EMPTY_ATTR_STORAGE;
-		}
 	}
 
 	@Override
@@ -121,19 +130,16 @@ public abstract class AttrNode implements IAttributeNode {
 	@Override
 	public void remove(AFlag flag) {
 		storage.remove(flag);
-		unloadIfEmpty();
 	}
 
 	@Override
 	public <T extends IJadxAttribute> void remove(IJadxAttrType<T> type) {
 		storage.remove(type);
-		unloadIfEmpty();
 	}
 
 	@Override
 	public void removeAttr(IJadxAttribute attr) {
 		storage.remove(attr);
-		unloadIfEmpty();
 	}
 
 	@Override
@@ -147,7 +153,6 @@ public abstract class AttrNode implements IAttributeNode {
 		}
 		storage.unloadAttributes();
 		storage.clearFlags();
-		unloadIfEmpty();
 	}
 
 	@Override
@@ -166,11 +171,6 @@ public abstract class AttrNode implements IAttributeNode {
 	}
 
 	private void addDebugComment(String msg) {
-		JadxCommentsAttr commentsAttr = get(AType.JADX_COMMENTS);
-		if (commentsAttr == null) {
-			commentsAttr = new JadxCommentsAttr();
-			initStorage().add(commentsAttr);
-		}
-		commentsAttr.add(CommentsLevel.DEBUG, msg);
+		getOrAddAttr(AType.JADX_COMMENTS, JadxCommentsAttr::new).add(CommentsLevel.DEBUG, msg);
 	}
 }

@@ -1,5 +1,6 @@
 package jadx.core.dex.nodes;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -20,7 +21,7 @@ public class FieldNode extends NotificationAttrNode implements ICodeNode, IField
 
 	private ArgType type;
 
-	private List<MethodNode> useIn = Collections.emptyList();
+	private volatile List<MethodNode> useIn = Collections.emptyList();
 
 	private JavaField javaNode;
 
@@ -103,12 +104,16 @@ public class FieldNode extends NotificationAttrNode implements ICodeNode, IField
 		return useIn;
 	}
 
-	public void setUseIn(List<MethodNode> useIn) {
+	public synchronized void setUseIn(List<MethodNode> useIn) {
 		this.useIn = useIn;
 	}
 
 	public synchronized void addUseIn(MethodNode mth) {
-		useIn = ListUtils.safeAdd(useIn, mth);
+		useIn = ListUtils.safeAdd(new ArrayList<>(useIn), mth);
+	}
+
+	public synchronized void replaceUseIn(MethodNode oldMth, MethodNode newMth) {
+		useIn = ListUtils.safeReplace(new ArrayList<>(useIn), oldMth, newMth);
 	}
 
 	@Override

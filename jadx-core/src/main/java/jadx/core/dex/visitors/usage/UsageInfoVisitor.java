@@ -1,5 +1,6 @@
 package jadx.core.dex.visitors.usage;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -254,10 +255,13 @@ public class UsageInfoVisitor extends AbstractVisitor {
 	}
 
 	public static void replaceMethodUsage(MethodNode mergeIntoMth, MethodNode sourceMth) {
-		List<MethodNode> mergedUsage = ListUtils.distinctMergeSortedLists(mergeIntoMth.getUseIn(), sourceMth.getUseIn());
-		mergedUsage.remove(sourceMth);
-		mergeIntoMth.setUseIn(mergedUsage);
-		sourceMth.setUseIn(Collections.emptyList());
+		synchronized (mergeIntoMth.root().getUsageInfoSync()) {
+			List<MethodNode> mergedUsage =
+					new ArrayList<>(ListUtils.distinctMergeSortedLists(mergeIntoMth.getUseIn(), sourceMth.getUseIn()));
+			mergedUsage.remove(sourceMth);
+			mergeIntoMth.setUseIn(mergedUsage);
+			sourceMth.setUseIn(Collections.emptyList());
+		}
 	}
 
 	@Override

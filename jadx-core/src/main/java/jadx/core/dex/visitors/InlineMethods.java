@@ -90,7 +90,9 @@ public class InlineMethods extends AbstractVisitor {
 				if (methodDetailsAttr != null) {
 					inlCopy.addAttr(methodDetailsAttr);
 				}
-				updateUsageInfo(mth, callMth, mia.getInsn());
+				synchronized (mth.root().getUsageInfoSync()) {
+					updateUsageInfo(mth, callMth, mia.getInsn());
+				}
 				return;
 			}
 		}
@@ -181,7 +183,7 @@ public class InlineMethods extends AbstractVisitor {
 					FieldInfo fieldInfo = (FieldInfo) ((IndexInsnNode) innerInsn).getIndex();
 					FieldNode fieldNode = mth.root().resolveField(fieldInfo);
 					if (fieldNode != null) {
-						fieldNode.setUseIn(ListUtils.safeReplace(new ArrayList<>(fieldNode.getUseIn()), inlinedMth, mth));
+						fieldNode.replaceUseIn(inlinedMth, mth);
 						replaceClsUsage(mth, inlinedMth, fieldNode.getParentClass());
 					}
 					break;
@@ -190,7 +192,8 @@ public class InlineMethods extends AbstractVisitor {
 	}
 
 	private void replaceClsUsage(MethodNode mth, MethodNode inlinedMth, ClassNode parentClass) {
-		parentClass.setUseInMth(ListUtils.safeReplace(parentClass.getUseInMth(), inlinedMth, mth));
-		parentClass.setUseIn(ListUtils.safeReplace(parentClass.getUseIn(), inlinedMth.getParentClass(), mth.getParentClass()));
+		parentClass.setUseInMth(ListUtils.safeReplace(new ArrayList<>(parentClass.getUseInMth()), inlinedMth, mth));
+		parentClass.setUseIn(
+				ListUtils.safeReplace(new ArrayList<>(parentClass.getUseIn()), inlinedMth.getParentClass(), mth.getParentClass()));
 	}
 }

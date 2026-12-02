@@ -84,7 +84,7 @@ public class MethodNode extends NotificationAttrNode implements IMethodDetails, 
 	private Region region;
 
 	// Methods that use this method
-	private List<MethodNode> useIn = Collections.emptyList();
+	private volatile List<MethodNode> useIn = Collections.emptyList();
 	// Unresolved methods that use this method
 	private List<MethodInfo> unresolvedUsed = Collections.emptyList();
 	// Methods that this method uses

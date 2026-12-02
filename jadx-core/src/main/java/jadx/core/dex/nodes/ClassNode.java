@@ -103,11 +103,11 @@ public class ClassNode extends NotificationAttrNode
 	/**
 	 * Classes which uses this class
 	 */
-	private List<ClassNode> useIn = Collections.emptyList();
+	private volatile List<ClassNode> useIn = Collections.emptyList();
 	/**
 	 * Methods which uses this class (by instructions only, definition is excluded)
 	 */
-	private List<MethodNode> useInMth = Collections.emptyList();
+	private volatile List<MethodNode> useInMth = Collections.emptyList();
 
 	// cache maps
 	private Map<MethodInfo, MethodNode> mthInfoMap = Collections.emptyMap();
@@ -155,7 +155,9 @@ public class ClassNode extends NotificationAttrNode
 	private void restoreUsageData() {
 		IUsageInfoData usageInfoData = root.getArgs().getUsageInfoCache().get(root);
 		if (usageInfoData != null) {
-			usageInfoData.applyForClass(this);
+			synchronized (root.getUsageInfoSync()) {
+				usageInfoData.applyForClass(this);
+			}
 		} else {
 			LOG.warn("Can't restore usage data for class: {}", this);
 		}

@@ -80,6 +80,8 @@ public class RootNode extends AttrNode {
 	private final MethodUtils methodUtils;
 	private final TypeUtils typeUtils;
 	private final AttributeStorage attributes = new AttributeStorage();
+	// guards updates of method and class usage lists, readers take no lock so writers copy and replace
+	private final Object usageInfoSync = new Object();
 
 	private final List<ICodeDataUpdateListener> codeDataUpdateListeners = new ArrayList<>();
 	private final GradleInfoStorage gradleInfoStorage = new GradleInfoStorage();
@@ -687,6 +689,10 @@ public class RootNode extends AttrNode {
 
 	public ProcessClass getProcessClasses() {
 		return processClasses;
+	}
+
+	public Object getUsageInfoSync() {
+		return usageInfoSync;
 	}
 
 	public List<IDexTreeVisitor> getPasses() {
